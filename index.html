@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ROTATE!</title>
+<meta name="description" content="Drop a folder of film scans. Every frame turns upright. A menu bar app for Mac.">
+<link rel="icon" href="icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#000; --fg:#fff; --dim:rgba(255,255,255,.5); --line:rgba(255,255,255,.18); }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { height:100%; }
+  body { background:var(--bg); color:var(--fg); font-family:'Space Grotesk',sans-serif;
+    -webkit-font-smoothing:antialiased; display:flex; flex-direction:column; min-height:100%; }
+  a { color:inherit; text-decoration:none; }
+
+  header, footer { display:flex; justify-content:space-between; align-items:center;
+    padding:22px 28px; font-size:14px; }
+  header .mark { font-weight:700; font-size:16px; letter-spacing:-.01em; }
+  footer { color:var(--dim); }
+  footer a:hover, header a:hover { color:var(--fg); opacity:1; }
+
+  main { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    padding:24px 20px 56px; text-align:center; }
+  h1 { font-weight:700; font-size:clamp(56px,13vw,148px); letter-spacing:-.05em; line-height:.9; }
+  .sub { margin-top:22px; font-size:clamp(16px,2.2vw,20px); color:var(--dim); }
+
+  /* demo */
+  .stage { position:relative; width:min(560px,100%); height:340px; margin:56px 0 52px; }
+  .bar { position:absolute; top:0; left:0; right:0; height:30px;
+    display:flex; justify-content:flex-end; align-items:center; gap:14px; padding:0 14px;
+    font-size:13px; color:var(--dim); }
+  .bar b { color:var(--fg); font-weight:700; }
+  .panel { position:absolute; top:44px; right:14px; width:210px; height:210px; padding:12px;
+    background:#f2f2f2; color:#000; border-radius:24px; display:flex; flex-direction:column; gap:9px;
+    text-align:left; transition:transform .25s ease; }
+  .panel .top { display:flex; justify-content:space-between; font-size:10.5px; font-weight:700; padding:0 3px; }
+  .panel .top span { font-weight:400; opacity:.4; }
+  .zone { flex:1; border-radius:16px; background:#fff; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:9px; text-align:center;
+    transition:background .2s ease, box-shadow .2s ease; }
+  .panel.over .zone { box-shadow:inset 0 0 0 1.5px #000; }
+  .panel.over .state { opacity:.12; }
+  .state { display:none; flex-direction:column; align-items:center; gap:9px; }
+  .state.on { display:flex; }
+  .big { font-size:17px; font-weight:500; letter-spacing:-.01em; }
+  .count { font-size:24px; font-weight:500; font-variant-numeric:tabular-nums; }
+  .small { font-size:10px; opacity:.45; }
+  .track { width:120px; height:3px; background:rgba(0,0,0,.12); border-radius:2px; overflow:hidden; }
+  .track i { display:block; height:100%; width:0; background:#000; }
+  .pill { font-size:10px; font-weight:500; padding:5px 11px; border:1px solid #000; border-radius:99px; }
+
+  .folder { position:absolute; left:18px; top:150px; width:230px; mix-blend-mode:difference; z-index:2; transition:transform 1.1s cubic-bezier(.4,0,.2,1), opacity .25s ease; }
+  .folder .tab { width:74px; height:12px; border:1px solid var(--fg); border-bottom:none; border-radius:5px 5px 0 0; }
+  .folder .body { border:1px solid var(--fg); border-radius:0 6px 6px 6px; padding:14px 12px 10px;
+    display:grid; grid-template-columns:repeat(6,1fr); gap:7px; }
+  .frame { aspect-ratio:1; display:flex; align-items:center; justify-content:center;
+    border:1px solid var(--line); border-radius:2px;
+    transition:transform .5s cubic-bezier(.4,0,.2,1); }
+  .frame svg { width:78%; height:78%; fill:none; stroke:var(--fg); stroke-width:1.5;
+    stroke-linecap:round; stroke-linejoin:round; }
+  .frame svg .dot { fill:var(--fg); stroke:none; }
+  .folder .name { margin-top:8px; font-size:11px; color:var(--dim); text-align:left; }
+  .folder.sel .body, .folder.sel .tab { background:rgba(255,255,255,.14); }
+  .keys { position:absolute; left:18px; top:296px; display:flex; align-items:center; gap:6px;
+    font-size:15px; font-weight:500; color:var(--fg); white-space:nowrap; }
+  .keys i { font-style:normal; color:var(--dim); margin:0 4px; }
+  .keys kbd { font-family:inherit; font-size:13px; font-weight:500; min-width:30px; height:30px; padding:0 8px;
+    display:inline-flex; align-items:center; justify-content:center; color:var(--fg);
+    border:1px solid rgba(255,255,255,.55); border-radius:7px; transition:background .12s ease, color .12s ease; }
+  .keys kbd.down { background:var(--fg); color:#000; }
+
+  .get { display:inline-block; background:var(--fg); color:#000; font-weight:700; font-size:16px;
+    padding:15px 30px; border-radius:99px; transition:transform .15s ease; }
+  .get:hover { transform:scale(1.03); }
+  .get:active { transform:scale(.98); }
+  .req { margin-top:14px; font-size:13px; color:var(--dim); }
+  .labs { display:block; width:min(560px,100%); margin-top:72px; padding:26px 28px 24px; text-align:left;
+    background:#ff5a1f; color:#000; border:1px solid #ff5a1f; border-radius:22px;
+    transition:background .18s ease, color .18s ease, border-color .18s ease; }
+  .labs small { display:block; font-size:20px; font-weight:700; letter-spacing:.02em; text-transform:uppercase; }
+  .labs strong { display:block; margin-top:16px; font-size:clamp(22px,3.4vw,28px); font-weight:700;
+    letter-spacing:-.02em; line-height:1.15; }
+  .labs em { display:block; margin-top:12px; font-style:normal; font-size:15px; line-height:1.5; opacity:.75; }
+  .labs span { display:inline-block; transition:transform .18s ease; }
+  .labs:hover { background:var(--fg); color:#000; border-color:var(--fg); }
+  .labs:hover span { transform:translateX(4px); }
+
+  @media (max-width:560px) {
+    .stage { height:430px; }
+    .panel { right:50%; margin-right:-105px; top:44px; }
+    .stage { height:480px; }
+    .folder { left:50%; margin-left:-115px; top:290px; }
+    .keys { left:50%; margin-left:-124px; top:436px; }
+    footer { flex-direction:column; gap:8px; text-align:center; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <span class="mark">R!</span>
+  <a href="#get">Download</a>
+</header>
+
+<main>
+  <h1>ROTATE!</h1>
+  <p class="sub">Drop a folder of scans. Every frame turns upright.</p>
+
+  <div class="stage" aria-hidden="true">
+    <div class="bar"><b>R!</b></div>
+
+    <div class="panel" id="panel">
+      <div class="top">ROTATE! <span>Quit</span></div>
+      <div class="zone">
+        <div class="state on" id="s-idle">
+          <div class="big">Drop a folder</div>
+          <div class="small">or click to choose</div>
+        </div>
+        <div class="state" id="s-work">
+          <div class="count" id="count">0 / 36</div>
+          <div class="track"><i id="fill"></i></div>
+        </div>
+        <div class="state" id="s-done">
+          <div class="big" id="result">15 of 36 rotated</div>
+          <div class="pill">Drop another</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="folder" id="folder">
+      <div class="tab"></div>
+      <div class="body" id="frames"></div>
+      <div class="name">roll 27</div>
+    </div>
+
+    <div class="keys" id="keys"><span>Select a folder</span><i>+</i><kbd>&#8963;</kbd><kbd>&#8997;</kbd><kbd>R</kbd></div>
+  </div>
+
+  <a class="get" id="get" href="https://github.com/lennyalvarez/rotate/releases/latest/download/ROTATE.zip">Download for Mac</a>
+  <p class="req">Free for personal use. Apple Silicon, macOS 13 or later. Works offline.</p>
+
+  <a class="labs" href="mailto:lenny@lennyal.com?subject=ROTATE!%20for%20labs">
+    <small>For labs</small>
+    <strong>Every roll upright, straight off the scanner.</strong>
+    <em>Speeds up your pipeline: no frame gets turned by hand. A lab version for Noritsu and Frontier, on Mac and Windows, is in the works. Write to get it first <span>&rarr;</span></em>
+  </a>
+</main>
+
+<footer>
+  <span>JPEG, TIFF, PNG. Nothing is recompressed.</span>
+  <a href="https://lennyal.com">Lenny Alvarez</a>
+</footer>
+
+<script>
+(function () {
+  var turns = [0, 90, 0, 270, 0, 0, 180, 0, 90, 0, 0, 270];   // how each frame starts
+  var box = document.getElementById('frames');
+  // a small line-drawn face, so it is obvious which way is up
+  var face = '<svg viewBox="0 0 24 24"><path d="M6.5 10.5a5.5 6.5 0 0 1 11 0v2.5a5.5 6.5 0 0 1-11 0z"/>' +
+             '<circle class="dot" cx="9.9" cy="11.6" r=".9"/><circle class="dot" cx="14.1" cy="11.6" r=".9"/>' +
+             '<path d="M12 12.4v2.1"/><path d="M10.1 16.4q1.9 1.3 3.8 0"/><path d="M4 22.5q1.5-3.6 5.2-3.9"/><path d="M20 22.5q-1.5-3.6-5.2-3.9"/></svg>';
+  var frames = turns.map(function (t) {
+    var f = document.createElement('div');
+    f.className = 'frame';
+    f.innerHTML = face;
+    box.appendChild(f);
+    return f;
+  });
+  var panel = document.getElementById('panel');
+  var folder = document.getElementById('folder');
+  var count = document.getElementById('count');
+  var fill = document.getElementById('fill');
+  var states = { idle: document.getElementById('s-idle'), work: document.getElementById('s-work'), done: document.getElementById('s-done') };
+  var total = 36, wrong = turns.filter(Boolean).length * 3;   // 5 of 12 shown, 15 of 36
+  document.getElementById('result').textContent = wrong + ' of ' + total + ' rotated';
+
+  function show(name) { for (var k in states) states[k].classList.toggle('on', k === name); }
+  function scramble() { frames.forEach(function (f, i) { f.style.transform = 'rotate(' + turns[i] + 'deg)'; }); }
+  function upright() { frames.forEach(function (f, i) { setTimeout(function () { f.style.transform = 'rotate(' + (turns[i] > 180 ? 360 : 0) + 'deg)'; }, i * 45); }); }
+
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { show('done'); return; }
+
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function dropOffset() {
+    var p = panel.getBoundingClientRect(), f = folder.getBoundingClientRect();
+    return { x: (p.left + p.width / 2) - (f.left + f.width / 2), y: (p.top + p.height / 2) - (f.top + f.height / 2) + 10 };
+  }
+
+  var keys = document.querySelectorAll('#keys kbd'), round = 0;
+
+  async function loop() {
+    while (true) {
+      frames.forEach(function (f) { f.style.transition = 'none'; });
+      scramble(); show('idle'); fill.style.width = '0';
+      folder.style.transition = 'none'; folder.style.transform = 'none'; folder.style.opacity = '1';
+      await wait(60);
+      frames.forEach(function (f) { f.style.transition = ''; });
+      folder.style.transition = '';
+      await wait(1500);
+
+      if (round++ % 2 === 0) {
+        // drag the folder onto the panel
+        var d = dropOffset();
+        folder.style.transform = 'translate(' + d.x + 'px,' + d.y + 'px) scale(.5)';
+        await wait(800);
+        panel.classList.add('over');
+        await wait(450);
+        panel.classList.remove('over');
+        show('work');
+        folder.style.opacity = '0';
+        await wait(260);
+        folder.style.transition = 'none'; folder.style.transform = 'none';
+        await wait(40);
+        folder.style.transition = ''; folder.style.opacity = '1';
+      } else {
+        // select the folder, press the shortcut
+        folder.classList.add('sel');
+        await wait(700);
+        for (var k = 0; k < keys.length; k++) { keys[k].classList.add('down'); await wait(170); }
+        await wait(380);
+        for (var j = 0; j < keys.length; j++) keys[j].classList.remove('down');
+        show('work');
+      }
+
+      for (var i = 0; i <= total; i++) {
+        count.textContent = i + ' / ' + total;
+        fill.style.width = (i / total * 100) + '%';
+        await wait(42);
+      }
+      show('done'); upright();
+      await wait(3800);
+      folder.classList.remove('sel');
+    }
+  }
+  loop();
+})();
+</script>
+</body>
+</html>
